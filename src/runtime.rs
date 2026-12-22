@@ -315,7 +315,10 @@ fn mix(shared: &Shared, output: &impl Output) {
 fn feed(shared: &Shared, net: &dyn Net) {
     let argv = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-user_agent", AGENT,
-        "-rw_timeout", "10000000", "-i", STREAM, "-vn", "-f", "s16le", "-ac", "2", "-ar", "48000",
+        "-rw_timeout", "10000000",
+        // The stream has no HTTPS: whatever answers is decoded as MP3 or not at all.
+        "-max_redirects", "0", "-protocol_whitelist", "http,tcp", "-format_whitelist", "mp3",
+        "-codec_whitelist", "mp3float,mp3", "-f", "mp3", "-i", STREAM, "-vn", "-f", "s16le", "-ac", "2", "-ar", "48000",
         "pipe:1",
     ];
     let mut backoff = 1;
