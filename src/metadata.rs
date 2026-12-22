@@ -161,7 +161,7 @@ fn name(s: &Services, widget: usize) -> Option<u32> {
 }
 fn ours(text: &[u8]) -> bool {
     text.strip_suffix(&[0]).is_some_and(|t| {
-        t.eq_ignore_ascii_case(b"Spotify") || t.eq_ignore_ascii_case(b"Spotify Radio")
+        t.eq_ignore_ascii_case(b"Yumi Co. Radio")
     })
 }
 fn registry(s: &Services, context: usize) -> Option<(usize, usize)> {
@@ -256,7 +256,7 @@ fn clear_written(s: &Services, context: usize, label: usize) {
         // The title can leave track fields untouched while its radio is off.
         // Remove only our last value in the same live field, never newer native
         // metadata or a replacement widget. Restore the native station label
-        // (usually "OFF"); discard Spotify's track data rather than restoring
+        // (usually "OFF"); discard the stream's track data rather than restoring
         // an old song belonging to another station. OFF is shared native state,
         // not track data: the title may reuse it without rewriting the field.
         if entry.context != context
@@ -340,9 +340,9 @@ fn refresh(s: &Services, context: usize) -> Option<()> {
         clear_written(s, context, label);
         return Some(());
     }
-    // The powered-off wheel uses a generic native label even over Spotify.
+    // The powered-off wheel uses a generic native label even over ours.
     // Its original value is restored along with the track fields on detune.
-    bind(s, context, label, label, MEDIA, b"Spotify\0")?;
+    bind(s, context, label, label, MEDIA, b"Yumi Co. Radio\0")?;
     let song = fields[1]?;
     let mut title = if powered {
         bounded(&info.title)
@@ -464,7 +464,7 @@ mod tests {
         true
     }
     #[test]
-    fn first_detune_clears_spotify_text_without_overwriting_native_or_recycled_fields() {
+    fn first_detune_clears_our_text_without_overwriting_native_or_recycled_fields() {
         let mut s = registry_services();
         s.memory.call_win64 = call;
         let context = 0xa00000000;
@@ -545,7 +545,7 @@ mod tests {
         raw(artist, b"\0");
         refresh(&s, context).unwrap();
         assert_eq!(crate::wheel::selected(&s, context), Some(true));
-        assert_eq!(text(&s, label).unwrap(), b"Spotify\0");
+        assert_eq!(text(&s, label).unwrap(), b"Yumi Co. Radio\0");
         assert_eq!(text(&s, song).unwrap(), b"OFF\0");
         assert_eq!(text(&s, artist).unwrap(), b" \0");
         publish(Some(info.clone()), on);
@@ -554,7 +554,7 @@ mod tests {
         // Power changes must take effect even if the backend snapshot is busy.
         publish(None, off);
         refresh(&s, context).unwrap();
-        assert_eq!(text(&s, label).unwrap(), b"Spotify\0");
+        assert_eq!(text(&s, label).unwrap(), b"Yumi Co. Radio\0");
         assert_eq!(text(&s, song).unwrap(), b"OFF\0");
         publish(None, on);
         refresh(&s, context).unwrap();
@@ -571,7 +571,7 @@ mod tests {
         refresh(&s, context).unwrap();
         WRITES.with(|w| assert!(w.borrow().is_empty(), "cleanup runs only once"));
 
-        // A new title published while Spotify remains selected must also clear.
+        // A new title published while ours remains selected must also clear.
         select(true);
         refresh(&s, context).unwrap();
         info.title[..6].copy_from_slice(b"Other\0");
@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(text(&s, label).unwrap(), b"Worldwide FM\0");
 
         select(true);
-        raw(label, b"Spotify\0");
+        raw(label, b"Yumi Co. Radio\0");
         refresh(&s, context).unwrap();
         select(false);
         raw(label, b"WKTT\0");
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(text(&s, song).unwrap(), b"Native track\0");
 
         select(true);
-        raw(label, b"Spotify\0");
+        raw(label, b"Yumi Co. Radio\0");
         refresh(&s, context).unwrap();
         let recycled = song + 0x5000;
         let mut bytes = [0; 0x400];
@@ -623,12 +623,12 @@ mod tests {
     }
 
     #[test]
-    fn only_spotify_labels_receive_track_metadata() {
-        assert!(super::ours(b"Spotify Radio\0"));
+    fn only_our_label_receive_track_metadata() {
+        assert!(super::ours(b"Yumi Co. Radio\0"));
         for text in [
             b"WKTT\0".as_slice(),
             b"NSLV\0",
-            b"Spotify Radio",
+            b"Yumi Co. Radio",
             b"Another station\0",
         ] {
             assert!(!super::ours(text));

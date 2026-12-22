@@ -8,7 +8,7 @@ use pengvin_mod::Install;
 use std::sync::atomic::{AtomicU64, Ordering};
 pub static HOOK_GATE: AtomicU64 = AtomicU64::new(0);
 pub const WKTT_KEY: u32 = 0x8aa15692;
-pub const STATION_KEY: u32 = 0x53504f54; // private Spotify label and station identity
+pub const STATION_KEY: u32 = 0x59554d49; // "YUMI", private label and station identity
 const STOCK_COUNT: usize = 141;
 const MIN_UNLOCKED: usize = 22;
 const MAX_ALLOCATIONS: u8 = 8;
@@ -168,7 +168,7 @@ impl Drop for RadioLock<'_> {
             .call(0x4d9dab0, &[(self.0.host.base + 0xaad44e0) as u64])
             .is_none()
         {
-            self.0.host.log("Spotify Radio: title lock release failed");
+            self.0.host.log("Yumi Co. Radio: title lock release failed");
         }
     }
 }
@@ -331,7 +331,7 @@ impl Title {
         for (slot, name) in natives.iter_mut().zip(NAMES) {
             *slot = unsafe { (s.resolve)(name.as_ptr(), name.len()) };
             if *slot == 0 || !s.natives.exists(*slot) {
-                s.host.log(&format!("Spotify Radio: missing native {name}"));
+                s.host.log(&format!("Yumi Co. Radio: missing native {name}"));
                 return None;
             }
         }
@@ -511,7 +511,7 @@ impl Title {
         }
         HOOK_GATE.store(1, Ordering::Release);
         s.host
-            .log("Spotify Radio: Spotify station added; all unlocked stations retained");
+            .log("Yumi Co. Radio: station added; all unlocked stations retained");
         Ok(true)
     }
     pub fn restore(&self, s: &Services) {
@@ -559,9 +559,9 @@ impl Title {
                     .is_some()
                 & s.write(manager + 0x964, &unlocked.to_le_bytes()).is_some();
             s.host.log(if restored {
-                "Spotify Radio: station removal failed; live registry restored"
+                "Yumi Co. Radio: station removal failed; live registry restored"
             } else {
-                "Spotify Radio: station removal and rollback failed"
+                "Yumi Co. Radio: station removal and rollback failed"
             });
         }
         // The title may retain station/descriptor references; never free them.

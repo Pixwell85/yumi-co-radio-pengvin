@@ -18,8 +18,16 @@ struct Text {
     text: usize,
 }
 static LABEL: OnceLock<Text> = OnceLock::new();
-static UTF8: &[u8] = b"Spotify\0";
-static UTF16: [u16; 8] = [83, 112, 111, 116, 105, 102, 121, 0];
+static UTF8: &[u8] = b"Yumi Co. Radio\0";
+static UTF16: [u16; UTF8.len()] = {
+    let mut wide = [0; UTF8.len()];
+    let mut i = 0;
+    while i < wide.len() {
+        wide[i] = UTF8[i] as u16;
+        i += 1;
+    }
+    wide
+};
 pub fn validate(s: &Services) -> bool {
     s.matches(LOOKUP, SIGNATURE)
 }

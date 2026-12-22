@@ -3,13 +3,13 @@
 // sprite's measured rectangle, clipped to the title's scrolling viewport.
 use crate::{
     LIFETIME, Services,
-    backend::{Info, PAUSED, WHEEL, now, radio_on, spotify_radio_artwork},
+    backend::{Info, PAUSED, WHEEL, now, radio_on},
+    runtime::Runtime,
     title::HOOK_GATE,
 };
 use pengvin_mod::hud::Overlay;
 use std::{
     cell::RefCell,
-    ffi::c_void,
     sync::{Mutex, atomic::Ordering},
 };
 const SCREEN: u32 = 0x2c790e9c;
@@ -17,9 +17,9 @@ const TEXT: usize = 0x61a2c90;
 const IMAGE: usize = 0x619dba0;
 const LIST: usize = 0x631b060;
 const NAMES: [u32; 3] = [0xf73ec61a, 0x9809dd82, 0x9cd9cb41];
-const LOGO: &[u8] = include_bytes!("../spotify.png");
-const LOGO_KEY: u64 = 0x53504f544c4f474f;
-const COVER_KEY: u64 = 0x53504f54434f5645;
+const LOGO: &[u8] = include_bytes!("../logo.png");
+const LOGO_KEY: u64 = 0x59554d494c4f474f;
+const COVER_KEY: u64 = 0x59554d49434f5645;
 #[derive(Clone, Copy, Default)]
 struct Rect {
     x: f32,
@@ -261,30 +261,21 @@ static ART: Mutex<Art> = Mutex::new(Art {
         at: 0,
     },
 });
-pub fn publish(runtime: *mut c_void, info: Option<&Info>, flags: u32) {
+pub fn publish(runtime: Option<&Runtime>, info: Option<&Info>, flags: u32) {
     let Ok(mut art) = ART.try_lock() else { return };
     art.flags = flags;
     // Retain the cache for power-on, but show the logo while powered off.
     if !radio_on(flags) {
         return;
     }
-    let Some(info) = info else { return };
+    let (Some(runtime), Some(info)) = (runtime, info) else {
+        return;
+    };
     if art.revision == info.artwork_revision {
         return;
     }
     art.revision = info.artwork_revision;
-    art.bytes.clear();
-    if info.title[0] == 0 && info.artist[0] == 0 {
-        return;
-    }
-    let n = unsafe { spotify_radio_artwork(runtime, art.revision, std::ptr::null_mut(), 0) };
-    if n == 0 || n > 4 * 1024 * 1024 {
-        return;
-    }
-    let mut bytes = vec![0; n];
-    if unsafe { spotify_radio_artwork(runtime, art.revision, bytes.as_mut_ptr(), n) } == n {
-        art.bytes = bytes;
-    }
+    art.bytes = runtime.cover(art.revision);
 }
 pub extern "C" fn draw(o: &Overlay) {
     let _ = std::panic::catch_unwind(|| {

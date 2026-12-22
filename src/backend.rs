@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Vec3 {
@@ -27,11 +27,12 @@ pub const SELECTED: u32 = 2;
 pub const POWERED: u32 = 4;
 pub const PAUSED: u32 = 8;
 pub const INTERIOR: u32 = 16;
+pub const HEADPHONES: u32 = 32;
 pub const DIALOGUE: u32 = 128;
 pub const CINEMATIC: u32 = 256;
 pub const FOCUSED: u32 = 512;
 pub const WHEEL: u32 = 1024;
-// UI power follows the selected game receiver, not Spotify's transport status.
+// UI power follows the selected game receiver, not the stream's.
 pub fn radio_on(flags: u32) -> bool {
     flags & (VALID | SELECTED | POWERED) == VALID | SELECTED | POWERED
 }
@@ -95,27 +96,17 @@ pub struct PersonalInput {
     pub style_off: u32,
 }
 unsafe extern "C" {
-    pub fn spotify_radio_create(
-        data: *const c_char,
-        output: *const crate::audio::Output,
-        error: *mut c_char,
-        size: u32,
-    ) -> *mut c_void;
-    pub fn spotify_radio_publish(runtime: *mut c_void, state: *const State) -> i32;
-    pub fn spotify_radio_command(runtime: *mut c_void, command: u32) -> i32;
-    pub fn spotify_radio_info(runtime: *mut c_void, info: *mut Info) -> i32;
-    pub fn spotify_radio_artwork(
-        runtime: *mut c_void,
-        revision: u64,
-        bytes: *mut u8,
-        capacity: usize,
-    ) -> usize;
-    pub fn spotify_radio_destroy(runtime: *mut c_void);
-    pub fn spotify_radio_now() -> u64;
     pub fn sr_personal_create() -> *mut c_void;
     pub fn sr_personal_destroy(p: *mut c_void);
     pub fn sr_personal_step(p: *mut c_void, input: *const PersonalInput, state: *mut State);
 }
+/// `CLOCK_MONOTONIC` in nanoseconds.
 pub fn now() -> u64 {
-    unsafe { spotify_radio_now() }
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `t` is writable.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
 }

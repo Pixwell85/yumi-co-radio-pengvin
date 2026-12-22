@@ -1,6 +1,6 @@
 use super::*;
 use pengvin_mod::hud::Panel;
-use std::{cell::RefCell, collections::BTreeMap, mem::MaybeUninit};
+use std::{cell::RefCell, collections::BTreeMap, ffi::c_char};
 thread_local! {static MEMORY:RefCell<BTreeMap<usize,u8>>=RefCell::default();}
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 const BASE: usize = 0x140000000;
@@ -218,131 +218,49 @@ fn layout() {
     );
 }
 #[test]
-fn entry_rejects_short_tables_and_unknown_layouts_and_retains_only_owned_callbacks() {
+fn unknown_layouts_and_refused_hooks_change_nothing_and_no_audio_starts_before_a_script_tick() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let path = std::env::temp_dir().join(format!("radio-adapter-{}", std::process::id()));
-    std::fs::create_dir_all(&path).unwrap();
-    struct Cleanup(std::path::PathBuf);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let _cleanup = Cleanup(path.clone());
-    let ini = CString::new(path.join("libspotify-radio.ini").to_str().unwrap()).unwrap();
-    let data = CString::new(path.to_str().unwrap()).unwrap();
-    let mut table = MaybeUninit::<Session>::uninit();
-    let session = table.as_mut_ptr();
-    let mut listeners = Listeners {
-        size: size_of::<Listeners>() as u32,
-        ..Listeners::default()
-    };
-    let mut accept = false;
-    let mut install =
-        unsafe { Install::with_ex((&mut accept as *mut bool).cast(), stage, stage_ex) };
-    unsafe {
-        ptr::addr_of_mut!((*session).size).write(SESSION_NEEDED as u32);
-        ptr::addr_of_mut!((*session).major).write(2);
-        ptr::addr_of_mut!((*session).minor).write(5);
-        ptr::addr_of_mut!((*session).host)
-            .write(Host::new(BASE, 0x0b06d000, 1794606036, 0, read, log, show));
-        ptr::addr_of_mut!((*session).host_ext).write(HostExt {
+    let services = || Services {
+        host: unsafe { Host::new(BASE, 0x0b06d000, 1794606036, 0, read, log, show) },
+        memory: HostExt {
             write,
             is_readable: readable,
             call_win64: win64,
             find_pattern: scan,
             title_tls_block: script_thread,
             win32_tid: tid,
-        });
-        ptr::addr_of_mut!((*session).natives_ext).write(NativesExt::new(
-            exists,
-            invoke16,
-            script_thread,
-        ));
-        ptr::addr_of_mut!((*session).input_ext).write(InputExt::new(
-            0,
-            block,
-            pad_state,
-            in_view,
-            subscribe,
-            unsubscribe,
-        ));
-        ptr::addr_of_mut!((*session).resolve).write(resolve);
-        ptr::addr_of_mut!((*session).invoke).write(invoke);
-        ptr::addr_of_mut!((*session).data_dir).write(data.as_ptr());
-        ptr::addr_of_mut!((*session).streams).write(streams_api());
-        ptr::addr_of_mut!((*session).audio_v25).write(audio_api());
-        for (size, major, minor, lsize) in [
-            (0, 2, 5, LISTENERS_NEEDED),
-            (SESSION_NEEDED - 1, 2, 5, LISTENERS_NEEDED),
-            (SESSION_NEEDED, 1, 5, LISTENERS_NEEDED),
-            (SESSION_NEEDED, 2, 4, LISTENERS_NEEDED),
-            (SESSION_NEEDED, 2, 5, LISTENERS_NEEDED - 1),
-        ] {
-            (*session).size = size as u32;
-            (*session).major = major;
-            (*session).minor = minor;
-            listeners.size = lsize as u32;
-            assert!(!pengvin_mod_v2(
-                session,
-                ini.as_ptr(),
-                &mut install,
-                &mut listeners
-            ));
-            assert!(listeners.tick.is_none() && listeners.shutdown.is_none());
-        }
-        (*session).size = SESSION_NEEDED as u32;
-        (*session).major = 2;
-        (*session).minor = 5;
-        listeners.size = LISTENERS_NEEDED as u32;
-        // Correct image identifiers without matching code must not activate.
-        assert!(!pengvin_mod_v2(
-            session,
-            ini.as_ptr(),
-            &mut install,
-            &mut listeners
-        ));
-        layout();
-        assert!(!pengvin_mod_v2(
-            session,
-            ini.as_ptr(),
-            &mut install,
-            &mut listeners
-        )); // staged hook refused
-        assert!(SERVICES.get().is_none() && listeners.tick.is_none());
-        accept = true;
-        std::hint::black_box(accept);
-        assert!(pengvin_mod_v2(
-            session,
-            ini.as_ptr(),
-            &mut install,
-            &mut listeners
-        ));
-        // Destroy init-only source contents. Ticks/input/shutdown must use copied services.
-        ptr::write_bytes(session.cast::<u8>(), 0, size_of::<Session>());
-        drop(ini);
-        drop(data);
-        let tick = listeners.tick.unwrap();
-        let stop = listeners.shutdown.unwrap();
-        let keys = listeners.input.keys.unwrap();
-        {
-            let transient = [76u8];
-            keys(transient.as_ptr(), transient.len());
-        }
-        assert_eq!(
-            INPUT.lock().unwrap().as_mut().unwrap().drain(now(), true),
-            vec![1]
-        );
-        tick(1, 0.016, false);
-        tick(2, 0.016, true); // no script thread; must not start audio
-        assert_eq!(CONTROLLER.lock().unwrap().as_ref().unwrap().runtime, 0);
-        stop();
-        stop();
-        tick(3, 0.016, true);
-        keys(ptr::null(), 0);
-        assert!(CONTROLLER.lock().unwrap().is_none());
-        assert_eq!(title::HOOK_GATE.load(Ordering::Acquire), 0);
-    }
+        },
+        natives: unsafe { NativesExt::new(exists, invoke16, script_thread) },
+        input: unsafe { InputExt::new(0, block, pad_state, in_view, subscribe, unsubscribe) },
+        resolve,
+        invoke,
+        streams: streams_api(),
+        audio: audio_api(),
+    };
+    let mut accept = false;
+    let accept: *mut bool = &mut accept;
+    let mut install = unsafe { Install::with_ex(accept.cast(), stage, stage_ex) };
+    // Correct image identifiers without matching code must not activate.
+    assert!(activate(services(), &mut install).is_err());
+    layout();
+    assert!(activate(services(), &mut install).is_err());
+    assert!(SERVICES.get().is_none() && CONTROLLER.lock().unwrap().is_none());
+    unsafe { accept.write(true) };
+    activate(services(), &mut install).unwrap();
+    keys(&[0x11, 0x10, b'H']);
+    assert_eq!(
+        INPUT.lock().unwrap().as_mut().unwrap().drain(now(), true),
+        vec![6]
+    );
+    run_tick(false);
+    run_tick(true); // no script thread; must not start audio
+    assert!(CONTROLLER.lock().unwrap().as_ref().unwrap().runtime.is_none());
+    shutdown();
+    shutdown();
+    run_tick(true);
+    keys(&[]);
+    assert!(CONTROLLER.lock().unwrap().is_none());
+    assert_eq!(title::HOOK_GATE.load(Ordering::Acquire), 0);
 }
 
 thread_local! { static FAIL_WRITE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -441,7 +359,6 @@ pub(super) fn registry_services() -> Services {
         audio: audio_api(),
         resolve: registry_resolve,
         invoke: registry_invoke,
-        data: CString::new("unused").unwrap(),
     }
 }
 fn registry_fixture() -> Vec<u8> {
@@ -574,13 +491,13 @@ fn secret_unlocks_preserve_registration_and_live_cleanup() {
         let mut title = title::Title::validate(&s).unwrap();
         assert_eq!(title.register(&s), Ok(true));
         assert_eq!(s.u32(MANAGER + 0x964), Some(23 + secrets as u32));
-        // A later unlock sorts before Spotify, moving both Spotify and WKTT.
+        // A later unlock sorts before ours, moving both ours and WKTT.
         unlock(&s, 23 + secrets, 0);
         let mut expected = table(&s, MANAGER);
-        let spotify = 23 + secrets;
-        assert_eq!(s.ptr(MANAGER + 0x40 + spotify * 8), Some(title.station));
+        let ours = 23 + secrets;
+        assert_eq!(s.ptr(MANAGER + 0x40 + ours * 8), Some(title.station));
         assert_eq!(title.register(&s), Ok(true));
-        expected.copy_within((spotify + 1) * 8..142 * 8, spotify * 8);
+        expected.copy_within((ours + 1) * 8..142 * 8, ours * 8);
         expected[141 * 8..].fill(0);
         title.restore(&s);
         assert_eq!(table(&s, MANAGER), expected);
