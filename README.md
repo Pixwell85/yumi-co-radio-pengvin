@@ -1,10 +1,31 @@
 # Yumi Co. Radio
 
-Adds the [Yumi Co. Radio](https://yumicoradio.net) live stream as a station of the radio wheel, with the current track and cover. For PengVIn 0.3.1 (mod ABI 1.6) and title version 1.0.2.1.
+Cruise to Future Funk, City Pop, Anime Groove, Nu Disco and a touch of Vaporwave. Yumi Co. Radio is a free webradio, on air 24/7 at [yumicoradio.net](https://yumicoradio.net). This mod adds its live stream to the radio wheel as a new station, next to the original ones: you hear the same broadcast as every other listener, with the current track and cover art on screen. It sounds like a real car radio, also from outside the vehicle, and you can take it on foot with headphones or a portable radio. The station has its own volume setting.
 
-- Needs `ffmpeg`. The stream opens when the station is tuned and closes 30 s after it is left.
-- Volume: **Station volume (%)** in the mod's settings, 0 to 300 %, on top of the game's radio volume.
-- Do not enable it together with **Spotify Radio**: each expects to be the only added station.
-- Ctrl+Shift+H: headphones on foot. Ctrl+Shift+P: portable radio.
+## Features
 
-Based on PengVIn's Spotify Radio by Dot (GPL-3.0-or-later). `./install.sh` builds and installs it.
+- Live 128 kbps stream, light enough for slower connections
+- Current track and cover art
+- Its own volume setting, from 0 to 300 %
+- On foot: headphones (Ctrl+Shift+H) or portable radio (Ctrl+Shift+P)
+- Connects only when you tune in, and disconnects 30 seconds after you leave the station
+
+## Requirements
+
+- PengVIn 0.3.1 or later, title version 1.0.2.1
+- `ffmpeg`, and an internet connection
+- To build it: Rust and a C++ compiler
+
+## Install
+
+Run `./install.sh`, then enable **Yumi Co. Radio** in the launcher's Mods tab.
+
+## Known conflicts
+
+Use only one mod that adds a radio station at a time: Spotify Radio, Nightwave Plaza Radio, Custom Radio, YouTube Music Radio, Non-Stop-Pop, etc.
+
+## Credits
+
+Made by Shiro. Based on PengVIn's Spotify Radio by Dot (GPL-3.0-or-later).
+
+Music and live stream: [yumicoradio.net](https://yumicoradio.net)
