@@ -163,6 +163,28 @@ impl pengvin_sdk::NativeMod for Mod {
             held: Mutex::new([false; 256]),
         })
     }
+    fn register(&self, host: pengvin_sdk::Host) -> Result<(), String> {
+        let config = host.config();
+        // The saved level is read here: the callback only reports later changes.
+        match config.register_int(
+            "volume_percent",
+            "Station volume (%)",
+            "Level of Yumi Co. Radio next to the game's radio volume. 100 matches the other stations.",
+            100,
+            0,
+            runtime::LOUDEST.into(),
+            10,
+            Some(level_changed),
+            0,
+        ) {
+            Some(id) => runtime::set_level(config.get_int(id)),
+            None => host.log(
+                pengvin_sdk::LogLevel::Error,
+                "Yumi Co. Radio: no volume setting; the station plays at 100%",
+            ),
+        }
+        Ok(())
+    }
     fn tick(&self, _: u32, _: f64, player: bool) {
         run_tick(player);
     }
@@ -192,6 +214,10 @@ impl pengvin_sdk::NativeMod for Mod {
     }
 }
 pengvin_sdk::declare_mod!(Mod);
+
+unsafe extern "C" fn level_changed(_: usize, _: pengvin_sdk::config::ConfigId, percent: i64) {
+    runtime::set_level(percent);
+}
 
 fn keys(held: &[u8]) {
     let Some(s) = SERVICES.get() else { return };

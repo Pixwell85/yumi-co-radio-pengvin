@@ -10,7 +10,7 @@ public:
         sampleRate(std::isfinite(rate) && rate >= 8000 && rate <= 384000 ? rate : 44100.0f),
         lowPass(1.0f - std::exp(-6.2831853f * std::min(settings.cutoff, sampleRate * 0.49f) / sampleRate)) {}
 
-    void setRadioVolume(float volume) { settings.radioVolume = std::clamp(volume, 0.0f, 2.0f); }
+    void setRadioVolume(float volume) { settings.radioVolume = std::clamp(volume, 0.0f, 3.0f); }
 
     bool render(const short* input, short* output, unsigned frames, StereoGain gain, int32_t mode) {
         if (!frames) return false;

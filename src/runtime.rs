@@ -13,15 +13,15 @@ use std::{
     os::fd::AsRawFd,
     sync::{
         Arc, Condvar, Mutex, MutexGuard,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
 
-pub const STREAM: &str = "http://s1.yumicoradio.net:8000/stream";
+pub const STREAM: &str = "https://yumicoradio.net/stream_128";
 pub const NOW_PLAYING: &str = "https://yumicoradio.net/api/nowplaying/1";
-const AGENT: &str = "YumiCoRadio-PengVIn/0.1";
+const AGENT: &str = "YumiCoRadio-PengVIn/0.2";
 const RATE: usize = 48_000;
 const BLOCK: usize = RATE / 100;
 /// Buffered before sound starts, and after a gap.
@@ -35,6 +35,13 @@ const AHEAD: usize = BLOCK * 6;
 const LINGER: Duration = Duration::from_secs(30);
 const TRACK_EVERY: Duration = Duration::from_secs(10);
 const COVER_MOST: u64 = 4 << 20;
+/// The most `setRadioVolume` in shared/SpatialProcessor.h lets through.
+pub const LOUDEST: u32 = 300;
+/// The player's own level for the station, in percent of the game's radio volume.
+static LEVEL: AtomicU32 = AtomicU32::new(100);
+pub fn set_level(percent: i64) {
+    LEVEL.store(percent.clamp(0, LOUDEST.into()) as u32, Ordering::Relaxed);
+}
 
 unsafe extern "C" {
     fn yumi_mixer_create() -> *mut c_void;
@@ -260,6 +267,7 @@ fn mix(shared: &Shared, output: &impl Output) {
         if shared.paused.load(Ordering::Acquire) {
             state.flags |= PAUSED;
         }
+        state.radio_volume *= LEVEL.load(Ordering::Relaxed) as f32 / 100.;
         let live = fresh(&state, now()) && state.flags & POWERED != 0;
         if live && state.flags & SELECTED != 0 {
             heard = Some(Instant::now());
@@ -316,8 +324,9 @@ fn feed(shared: &Shared, net: &dyn Net) {
     let argv = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-user_agent", AGENT,
         "-rw_timeout", "10000000",
-        // The stream has no HTTPS: whatever answers is decoded as MP3 or not at all.
-        "-max_redirects", "0", "-protocol_whitelist", "http,tcp", "-format_whitelist", "mp3",
+        // ffmpeg accepts any certificate unless told otherwise.
+        "-tls_verify", "1",
+        "-max_redirects", "0", "-protocol_whitelist", "https,tls,tcp", "-format_whitelist", "mp3",
         "-codec_whitelist", "mp3float,mp3", "-f", "mp3", "-i", STREAM, "-vn", "-f", "s16le", "-ac", "2", "-ar", "48000",
         "pipe:1",
     ];

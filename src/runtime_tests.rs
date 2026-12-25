@@ -91,6 +91,18 @@ fn plays_only_while_tuned_and_follows_pause() {
     assert_eq!(runtime.info().underruns, 0);
     assert!(runtime.info().title.starts_with(b"-r-Love\0"));
     assert_eq!(runtime.info().artwork_revision, 1, "a file path is no cover");
+    let normal = rms(tail);
+    set_level(300);
+    hold(&runtime, ON, 1.5);
+    let heard = std::mem::take(&mut lock(&speaker.0).0);
+    let ratio = rms(&heard[heard.len() - RATE / 2..]) / normal;
+    assert!((2.7..3.3).contains(&ratio), "300% is {ratio} times 100%");
+    set_level(0);
+    hold(&runtime, ON, 0.2);
+    lock(&speaker.0).0.clear();
+    hold(&runtime, ON, 0.3);
+    assert!(lock(&speaker.0).0.is_empty(), "0% is silent");
+    set_level(100);
     runtime.pauser()(true);
     hold(&runtime, ON, 0.2);
     lock(&speaker.0).0.clear();

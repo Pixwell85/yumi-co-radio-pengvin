@@ -1,5 +1,5 @@
 name = "Yumi Co. Radio"
-version = "0.1.0"
+version = "0.2.0"
 author = "Shiro"
 description = "Adds the Yumi Co. Radio live stream to the radio wheel, with the current track and cover. Needs ffmpeg. Do not enable together with Spotify Radio."
 library = "libyumi_radio.so"
