@@ -1,5 +1,5 @@
 name = "Yumi Co. Radio"
-version = "0.2.0"
+version = "0.2.1"
 author = "Shiro"
 description = "Cruise to Future Funk, City Pop, Anime Groove, Nu Disco and a touch of Vaporwave. Yumi Co. Radio is a free webradio, on air 24/7 at yumicoradio.net. This mod adds its live stream to the radio wheel as a new station, next to the original ones: you hear the same broadcast as every other listener, with the current track and cover art on screen. It sounds like a real car radio, also from outside the vehicle, and you can take it on foot with headphones or a portable radio. The station has its own volume setting."
 library = "libyumi_co_radio.so"

@@ -2,7 +2,7 @@
 # Builds the mod and copies it into PengVIn's mods folder. Enable it in the launcher's Mods tab.
 set -eu
 cd "$(dirname "$0")"
-cargo build --release
+cargo build --release --locked
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn/mods/yumi-co-radio"
 mkdir -p "$dest"
 install -m 644 mod.toml README.md icon.png "$dest/"

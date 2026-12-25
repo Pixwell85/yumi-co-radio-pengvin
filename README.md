@@ -26,6 +26,6 @@ Use only one mod that adds a radio station at a time: Spotify Radio, Nightwave P
 
 ## Credits
 
-Made by Shiro. Based on PengVIn's Spotify Radio by Dot (GPL-3.0-or-later).
+Made by Shiro. Based on PengVIn's Spotify Radio by Dot (GPL-3.0-or-later), which includes work from LARP-SpotifyRadio by SardineCat.
 
 Music and live stream: [yumicoradio.net](https://yumicoradio.net)

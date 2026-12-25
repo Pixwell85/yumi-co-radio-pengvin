@@ -151,3 +151,37 @@ fn the_station_itself() {
     assert!(info.title[0] != 0 && !runtime.cover(info.artwork_revision).is_empty());
     assert_eq!(info.underruns, 0);
 }
+
+/// Refuses the first `fail` cover downloads.
+struct Flaky {
+    fail: usize,
+    covers: std::sync::atomic::AtomicUsize,
+}
+impl Net for Flaky {
+    fn decoder(&self, _: &[&str]) -> io::Result<(File, File)> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    fn fetch(&self, url: &str, _: u64, _: &AtomicBool) -> Option<Vec<u8>> {
+        if url == NOW_PLAYING {
+            return Some(
+                br#"{"now_playing":{"song":{"title":"a","artist":"b","art":"https://yumicoradio.net/c.jpg"}}}"#
+                    .to_vec(),
+            );
+        }
+        (self.covers.fetch_add(1, Ordering::Relaxed) >= self.fail).then(|| vec![0xff, 0xd8, 0xff])
+    }
+    fn log(&self, _: &str) {}
+}
+#[test]
+fn a_failed_cover_is_tried_again_a_few_times_only() {
+    for (fail, asked, revision) in [(0, 1, 2), (1, 2, 2), (9, COVER_TRIES as usize, 1)] {
+        let net = Flaky { fail, covers: Default::default() };
+        let (track, mut follower) = (Mutex::<Track>::default(), Follower::default());
+        for _ in 0..6 {
+            follower.step(&track, &net, &AtomicBool::new(false));
+        }
+        assert_eq!(net.covers.load(Ordering::Relaxed), asked);
+        assert_eq!(lock(&track).revision, revision);
+        assert_eq!(lock(&track).cover.is_empty(), revision == 1);
+    }
+}

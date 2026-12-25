@@ -186,6 +186,10 @@ impl pengvin_sdk::NativeMod for Mod {
         Ok(())
     }
     fn tick(&self, _: u32, _: f64, player: bool) {
+        // Keys let go in another window are never reported here.
+        if SERVICES.get().is_some_and(|s| !s.input.in_view()) {
+            self.held.lock().unwrap_or_else(|e| e.into_inner()).fill(false);
+        }
         run_tick(player);
     }
     fn overlay(&self, surface: &pengvin_sdk::overlay::Overlay) {
@@ -194,7 +198,7 @@ impl pengvin_sdk::NativeMod for Mod {
     }
     fn on_key(&self, vk: u8, down: bool, _: u16, _: u8) -> bool {
         let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-        held[usize::from(vk)] = down;
+        held[usize::from(vk)] = down && SERVICES.get().is_some_and(|s| s.input.in_view());
         let list: Vec<u8> = (0..=255).filter(|k| held[usize::from(*k)]).collect();
         keys(&list);
         false

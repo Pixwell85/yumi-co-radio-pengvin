@@ -326,7 +326,8 @@ fn feed(shared: &Shared, net: &dyn Net) {
         "-rw_timeout", "10000000",
         // ffmpeg accepts any certificate unless told otherwise.
         "-tls_verify", "1",
-        "-max_redirects", "0", "-protocol_whitelist", "https,tls,tcp", "-format_whitelist", "mp3",
+        // Titles come from the station's API; ICY blocks inside the stream would break the MP3 frames.
+        "-icy", "0", "-protocol_whitelist", "https,tls,tcp", "-format_whitelist", "mp3",
         "-codec_whitelist", "mp3float,mp3", "-f", "mp3", "-i", STREAM, "-vn", "-f", "s16le", "-ac", "2", "-ar", "48000",
         "pipe:1",
     ];
@@ -441,37 +442,49 @@ fn image(b: &[u8]) -> bool {
         || b.starts_with(&[0xff, 0xd8, 0xff])
         || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
 }
+/// Downloads tried for one track's cover before it goes without.
+const COVER_TRIES: u32 = 3;
+#[derive(Default)]
+struct Follower {
+    last: Option<(String, String, String)>,
+    tries: u32,
+}
+impl Follower {
+    fn step(&mut self, track: &Mutex<Track>, net: &dyn Net, stop: &AtomicBool) {
+        let Some(now) = net.fetch(NOW_PLAYING, 1 << 20, stop).and_then(|b| parse(&b)) else {
+            return;
+        };
+        if self.last.as_ref() != Some(&now) {
+            let mut t = lock(track);
+            t.title = now.0.clone();
+            t.artist = now.1.clone();
+            t.cover.clear();
+            t.revision += 1;
+            self.tries = if now.2.starts_with("https://yumicoradio.net/") { COVER_TRIES } else { 0 };
+            self.last = Some(now.clone());
+        }
+        if self.tries == 0 {
+            return;
+        }
+        self.tries -= 1;
+        if let Some(bytes) = net.fetch(&now.2, COVER_MOST, stop)
+            && image(&bytes)
+        {
+            let mut t = lock(track);
+            t.cover = bytes;
+            t.revision += 1;
+            self.tries = 0;
+        }
+    }
+}
 fn describe(shared: &Shared, net: &dyn Net) {
-    let mut last = None;
+    let mut follower = Follower::default();
     while !shared.stopped() {
         if !shared.wanted() {
             shared.wait(Duration::from_millis(500));
             continue;
         }
-        let track = net
-            .fetch(NOW_PLAYING, 1 << 20, &shared.stop)
-            .and_then(|b| parse(&b));
-        if let Some(track) = track
-            && last.as_ref() != Some(&track)
-        {
-            let (title, artist, art) = track.clone();
-            {
-                let mut t = lock(&shared.track);
-                t.title = title;
-                t.artist = artist;
-                t.cover.clear();
-                t.revision += 1;
-            }
-            if art.starts_with("https://yumicoradio.net/")
-                && let Some(bytes) = net.fetch(&art, COVER_MOST, &shared.stop)
-                && image(&bytes)
-            {
-                let mut t = lock(&shared.track);
-                t.cover = bytes;
-                t.revision += 1;
-            }
-            last = Some(track);
-        }
+        follower.step(&shared.track, net, &shared.stop);
         let until = Instant::now() + TRACK_EVERY;
         while shared.wanted() && Instant::now() < until {
             shared.wait(Duration::from_millis(500));
