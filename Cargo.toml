@@ -1,12 +1,12 @@
 [package]
-name = "yumi-radio"
+name = "yumi-co-radio"
 version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
 [lib]
-name = "yumi_radio"
+name = "yumi_co_radio"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
